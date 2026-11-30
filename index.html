@@ -1272,10 +1272,10 @@ tr.stats-subrow td { color: var(--ink-2); background: var(--tint); font-size: 11
   <footer>ERZA Orchestrator · ERezult · <span id="footDate"></span> · <a href="https://github.com/Erezults/ERZA_Orchestrator" rel="noopener">registry</a></footer>
 </div>
 
-<script>window.ERZA_UI_VER='3874b1dd948d'</script>
+<script>window.ERZA_UI_VER='8dd9f2e88f9f'</script>
 <script>window.ERZA_DEPLOY_VER='1.23.1'</script>
 <script>window.ERZA_ICONV='a966c7bc'</script>
-<script src="data.enc.js?v=f5ae9210"></script>
+<script src="data.enc.js?v=d087ff96"></script>
 <script>
 /* ---------- constants ---------- */
 const STAGES = {
@@ -3224,9 +3224,17 @@ const bFinished = b => !B_ACTIVE_SET.has(b.status);
 
 // Tab 1 — app grid centerpiece: per-app 🔴 (awaiting Erez's approval) + 🔵 (queued) breathing
 // badges; ⚙️ spinning gear + slow-breathing icon when a task is running on the app.
+// ERZA-DESK-OWNER-FINAL-ONLY-2611: ONE predicate for every "waiting for you" count — the same rows the desk lists
+// (open, pipeline ready, not hidden as not-ripe, not a failure line ERZA handles herself). Mirrors
+// scripts/lib/desk-owner-final.mjs isOwnerDeskRow. A verified-by-erza record is never pending, so never counted.
+const OWNER_NOT_HIS_TYPES = new Set(['conductor-stale', 'release-stuck', 'prod-prep-failed']);
+function ownerDeskRow(i) {
+  return !!i && ['pending', 'decision-pending'].includes(i.status) && !(i.pipelineStage && i.pipelineStage !== 'ready')
+    && !(i.relevance && i.relevance.visible === false) && !OWNER_NOT_HIS_TYPES.has(i.type);
+}
 function overviewGridHtml(live) {
   const natives = ((window.ERZA_DATA || {}).apps || []).filter(a => a.role === 'native');
-  const items = (mrApprovals.items || []).filter(i => ['pending', 'decision-pending'].includes(i.status) && !(i.pipelineStage && i.pipelineStage !== 'ready'));
+  const items = (mrApprovals.items || []).filter(ownerDeskRow);
   // Bucket by "is it one of the 9 native tiles" — anything else (orchestrator, mail, multi,
   // general …) folds into __general__ and lights the ERZA tile. The old GENERIC-list bucketing
   // left e.g. 'orchestrator'/'mail' items under keys no tile reads, so 7 of 12 actionable
@@ -3273,7 +3281,7 @@ function overviewGridHtml(live) {
 //  Its job is done by the app grid (per-app 🔴 badges) + the 🔎 glance cards below.)
 // Tab 1 — at-a-glance quick cards that jump to the relevant tab.
 function glanceHtml(live) {
-  const pend = (mrApprovals.items || []).filter(i => ['pending', 'decision-pending'].includes(i.status) && !(i.pipelineStage && i.pipelineStage !== 'ready')).length;
+  const pend = (mrApprovals.items || []).filter(ownerDeskRow).length;
   const migs = (live.pendingMigrations || []).length;
   const buildsRun = (live.builds || []).filter(bActive).length;
   const running = Object.values(live.apps || {}).filter(d => d.running).length;
@@ -3298,7 +3306,7 @@ function ackedBuildSet() { try { return new Set(JSON.parse(localStorage.getItem(
 function appUnseenCount(app, live, seen) {
   const since = Date.parse(seen[app] || 0) || 0;
   const acked = ackedBuildSet();
-  const pend = (mrApprovals.items || []).filter(i => i.app === app && ['pending', 'decision-pending'].includes(i.status) && (Date.parse(i.at || 0) || 0) > since).length;
+  const pend = (mrApprovals.items || []).filter(i => i.app === app && ownerDeskRow(i) && (Date.parse(i.at || 0) || 0) > since).length;
   const builds = (live.builds || []).filter(b => b.app === app && bFinished(b) && b.source !== 'asc-backfill' && !acked.has(b.id) && (Date.parse(b.updatedAt || b.completedAt || 0) || 0) > since).length;
   return pend + builds;
 }
@@ -3583,6 +3591,8 @@ function mrRender(live) {
     : i.buildGate === true ? 'תבנה את הבילד' : 'תסגור את הפריט (דיווח בילד — אין בנייה חדשה)';
   const isArchived = i => !['pending', 'decision-pending', 'awaiting-deploy'].includes(i.status) && !isExecGateOf(i);
   const DEC = [['', '— טרם —'], ['yes', '✅ ליישום'], ['later', '🕓 לעתיד'], ['no', '⏭ דלג']];
+  // a question with its own answers (ERZA-DESK-OWNER-FINAL-ONLY-FIX4-2611, review N12): the picker offers them
+  const decOpts = d => Array.isArray(d.options) && d.options.length ? [['', '— טרם —'], ...d.options.map(o => [o.key, o.text]), ['later', '🕓 לעתיד']] : DEC;
   const decItemHtml = it => { const closed = !['pending', 'decision-pending'].includes(it.status); // archived decisions are read-only (audit r2)
     return `
     <div class="appr-item" data-aid="${esc(it.id)}" data-decision="1">
@@ -3591,7 +3601,7 @@ function mrRender(live) {
       ${it.brief && typeof it.brief === 'object' ? `<div class="brief">${[['🎯', 'מטרה', 'goal'], ['🔧', 'מה בוצע', 'done'], ['📌', 'השפעה ותוצאה צפויה', 'impact'], ['⚠️', 'סיכון', 'risk'], ['🔍', 'לבדוק לפני ההחלטה', 'precheck']].filter(([, , k]) => it.brief[k]).map(([ic, lb, k]) => `<div class="brief-row${k === 'risk' ? ' risk' : ''}"><b>${ic} ${lb}</b>${esc(it.brief[k])}</div>`).join('')}</div>` : ''}
       ${it.intro ? `<div class="mr-run">${esc(it.intro)}</div>` : ''}
       ${(it.decisions || []).map(d => `<div class="mr-task" data-key="${esc(d.key)}">
-        <select class="decsel" ${closed || d.taskCreated ? 'disabled' : ''}>${DEC.map(([v, l]) => `<option value="${v}" ${v === (d.chosen || '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select class="decsel" ${closed || d.taskCreated ? 'disabled' : ''}>${decOpts(d).map(([v, l]) => `<option value="${esc(v)}" ${v === (d.chosen || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         <span class="t-title">${esc(d.text)}</span></div>`).join('')}
       ${arrOf(it.check).length && !(it.brief && it.brief.precheck) ? `<h5>לבדיקה נפרדת</h5><ul>${arrOf(it.check).map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${closed ? '' : '<div class="appr-actions"><button class="btn-approve savedec">💾 שמור החלטות</button></div>'}
@@ -3665,7 +3675,7 @@ function mrRender(live) {
           const val = it.otaVersion || (ch === 'dev' ? (v?.devDisplay ?? v?.deployed?.dev) : (v?.prodDisplay ?? v?.store)) || '';
           if (!val) return '';
           return `<span class="mdl" style="--bc:var(--blue)" dir="ltr" title="גרסה רלוונטית${it.push?.predicted ? ' (צפי — טרם אומת מול ה-CI)' : ''}">📦 ${ch} ${it.push?.predicted ? '~' : ''}${esc(val)}</span>`; })()}
-          <span class="appr-status ${it.status === 'approved' ? 'ok' : it.status === 'rejected' ? 'no' : ''}">${it.status === 'approved' ? '✓ אושר על ידך' : it.status === 'rejected' ? '✗ הוחזר לתיקון' : isExecGate ? '🔧 אושר — ממתין לביצוע ERZA' : 'ממתין לבדיקה'}</span></div>
+          <span class="appr-status ${it.status === 'approved' ? 'ok' : it.status === 'rejected' ? 'no' : ''}">${it.status === 'approved' ? '✓ אושר על ידך' : it.status === 'rejected' ? '✗ הוחזר לתיקון' : it.status === 'verified-by-erza' ? `✔️ ${esc(it.verifiedWords || 'נבדק')} — לא דורש אותך` : it.status === 'archived-shipped' ? '🏪 הגיע לחנות' : isExecGate ? '🔧 אושר — ממתין לביצוע ERZA' : 'ממתין לבדיקה'}</span></div>
         </div>
         ${pipeStepper()}
         <div class="pushrow">${isExecGate
@@ -3687,7 +3697,29 @@ function mrRender(live) {
               ? `<span class="mdl" style="--bc:var(--blue)" title="worker רץ על האפליקציה כרגע">🔧 עבודה פעילה על האפליקציה — ה-OTA יידחף אוטומטית בסיומה</span>`
               : `<span class="mdl" style="--bc:var(--yellow)" title="ממתין לדחיפה בטיק הקרוב">⏳ ה-OTA בתור לדחיפה (טיק של עד 5 דק׳)</span>`)
             : `<span class="mdl" style="--bc:var(--blue)">🗳️ פריט החלטה (לא דורש OTA)</span>`}</div>
-        ${stuckHtml}${briefHtml}
+        ${stuckHtml}${it.final && typeof it.final === 'object' && it.final.submit && it.final.submit.ready === false ? (() => {
+          // FIX3 (review N6): ERZA never rewrites the title / brief of a final row it did not write — the computed
+          // not-ready state is shown here, above his own words, from it.final only
+          const c = it.final.counts || {};
+          return `<div class="final-hold" style="border-inline-start:3px solid var(--yellow);padding:3px 8px;margin:6px 0;font-size:13px;font-weight:700;color:var(--yellow)">${it.final.needsDeepReview ? `⚠️ נדרשת סקירת עומק לפני הגשה (${esc(String(c.notReviewed || 0))} שינויים לא נבדקו)` : '⏳ עוד לא מוכן להגשה'} — הפירוט בתיבה למטה</div>`; })() : ''}${briefHtml}${it.final && typeof it.final === 'object' ? (() => {
+          // ERZA-DESK-OWNER-FINAL-ONLY-2611: the ONE final pre-submission row — what is in the build since the store
+          // version (owner words, grouped per task), what to look at, risk, submit state
+          // FIX-2611: computed from git since the store version, grouped by how each change was checked — never one
+          // "all reviewed" label unless computed true (f.allReviewed); not-reviewed changes are listed first
+          const f = it.final, groups = arrOf(f.groups), c = f.counts || {};
+          const li = x => `<li>${esc(x)}</li>`;
+          const grp = g => `<div style="margin-top:5px"><b style="font-size:13px">${esc(g.label)} (${g.n})</b><ul style="margin:2px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.6;overflow-wrap:anywhere">${arrOf(g.lines).map(li).join('')}${g.more ? `<li style="color:var(--muted)">ועוד ${g.more}</li>` : ''}</ul></div>`;
+          const tone = f.submit && f.submit.ready ? 'var(--green)' : 'var(--yellow)';
+          return `<div class="final-box" style="border:1px solid ${tone};border-radius:8px;padding:8px 10px;margin:7px 0">
+            <b style="font-size:13px">🍎 מה בבילד מאז גרסת החנות${f.storeVersion ? ` <span dir="ltr">${esc(f.storeVersion)}</span>` : ''} — ${c.changes || 0} שינויים</b>
+            <div style="font-size:12px;color:${f.allReviewed ? 'var(--muted)' : 'var(--yellow)'};margin-top:2px">${f.allReviewed ? `כולם נבדקו: ${c.reviewed || 0} בביקורת עצמאית, ${c.covered || 0} בסקירת עומק` : `⚠️ ${c.notReviewed || 0} לא נבדקו · ${c.reviewed || 0} נבדקו בביקורת עצמאית · ${c.covered || 0} נכללו בסקירת עומק`}</div>
+            ${groups.map(grp).join('')}
+            ${arrOf(f.polish).length ? `<div style="margin-top:6px"><b style="font-size:13px">🧹 ליטוש פתוח שחוסם הגשה (${arrOf(f.polish).length})</b><ul style="margin:2px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.6">${arrOf(f.polish).map(li).join('')}</ul></div>` : ''}
+            ${c.laterNotInBuild ? `<div style="color:var(--muted);font-size:12px;margin-top:4px">${c.laterNotInBuild} שינויים מאוחרים יותר אינם בבילד הזה</div>` : ''}
+            ${arrOf(f.lookAt).length ? `<div style="margin-top:6px"><b style="font-size:13px">🔍 מה להסתכל בבילד הסופי</b><ul style="margin:4px 0 0;padding-inline-start:20px;font-size:13px;line-height:1.6">${arrOf(f.lookAt).map(li).join('')}</ul></div>` : ''}
+            ${f.risk ? `<div style="margin-top:6px;font-size:13px"><b>⚠️ סיכון:</b> ${esc(f.risk)}</div>` : ''}
+            ${f.submit && f.submit.he ? `<div style="margin-top:4px;font-size:13px;font-weight:700;color:${tone}">${esc(f.submit.he)}</div>` : ''}
+          </div>`; })() : ''}
         ${it.lovableDoc ? (() => {
           // Coin is Lovable-managed (no OTA) — surface the paste-ready doc as a real
           // downloadable file + one-tap copy so Erez can send it to Lovable directly
@@ -3986,7 +4018,7 @@ function mrRender(live) {
     <div style="margin-top:8px">${live.managedProjects.map(m => {
       const b = (live.apps && live.apps[m.dir]) || {};
       const run = b.running ? 1 : 0, q = (b.queued || []).length, rc = (b.recent || []).length;
-      const pend = (mrApprovals.items || []).filter(x => x.app === m.dir && x.status === 'pending').length;
+      const pend = (mrApprovals.items || []).filter(x => x.app === m.dir && ownerDeskRow(x)).length;
       return `<div class="mr-app" style="padding:10px;border:1px solid var(--grid);border-radius:10px;margin-bottom:8px">
         <h3 style="margin:0;display:flex;align-items:center;gap:8px">${icon(m.dir)}${esc(m.label || m.dir)}${m.version ? ` <span class="cat">· ${esc(String(m.version))}</span>` : ''}${m.stage ? ` <span class="cat">· ${esc(m.stage)}</span>` : ''}</h3>
         ${m.purposeHe ? `<div class="section-sub" style="margin:4px 0">${esc(m.purposeHe)}</div>` : ''}
