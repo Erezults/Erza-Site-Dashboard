@@ -1286,7 +1286,7 @@ tr.stats-subrow td { color: var(--ink-2); background: var(--tint); font-size: 11
   <footer>ERZA Orchestrator · ERezult · <span id="footDate"></span> · <a href="https://github.com/Erezults/ERZA_Orchestrator" rel="noopener">registry</a></footer>
 </div>
 
-<script>window.ERZA_UI_VER='9c8724012bf4'</script>
+<script>window.ERZA_UI_VER='09ab3ad35d9a'</script>
 <script>window.ERZA_DEPLOY_VER='1.23.1'</script>
 <script>window.ERZA_ICONV='a966c7bc'</script>
 <script src="data.enc.js?v=48633c3a"></script>
@@ -3300,9 +3300,21 @@ function ownerDeskRow(i) {
 }
 // ERZA-DESK-OWNERQ-REAL-OPTIONS-2612: an owner question with no answers of its own waits for ERZA, never for him
 // (mirrors scripts/lib/desk-owner-final.mjs questionOptionsMissing)
+// FIX1-2612 (review F2): an option counts only with a non-empty key AND text, keys unique within the question —
+// a keyless/textless option would show the row to him but process-decisions matches by key and could never apply it.
+function ownerHasUsableOptions(options) {
+  if (!Array.isArray(options) || options.length < 2) return false;
+  const keys = new Set();
+  for (const o of options) {
+    const key = o && String(o.key || '').trim(), text = o && String(o.text || '').trim();
+    if (!key || !text || keys.has(key)) return false;
+    keys.add(key);
+  }
+  return true;
+}
 function ownerQNoOptions(i) {
   return !!i && i.ownerKind === 'question' && Array.isArray(i.decisions)
-    && (i.optionsMissing === true || i.decisions.some(d => d && (d.optionsMissing === true || !Array.isArray(d.options) || d.options.length < 2)));
+    && (i.optionsMissing === true || i.decisions.some(d => d && (d.optionsMissing === true || !ownerHasUsableOptions(d.options))));
 }
 function overviewGridHtml(live) {
   const natives = ((window.ERZA_DATA || {}).apps || []).filter(a => a.role === 'native');
