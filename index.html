@@ -488,6 +488,20 @@ h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2
 .file-list .chip { font-size: 12px; background: var(--tint); border: 1px solid var(--grid);
   border-radius: 6px; padding: 3px 9px; color: var(--ink-2); }
 .appr-fb { border-top: 1px dashed var(--grid); margin-top: 10px; padding-top: 8px; font-size: 13px; color: var(--ink-2); white-space: pre-wrap; }
+.rnotes { margin-top: 10px; }
+.rnote { border-top: 1px dashed var(--grid); padding: 8px 0 4px; font-size: 13.5px; overflow-wrap: anywhere; }
+.rnote-q { color: var(--ink-1); white-space: pre-wrap; }
+.rnote-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.rnote-st { margin-inline-start: 6px; font-weight: 600; }
+.rnote-st.ok { color: var(--green); } .rnote-st.wip { color: var(--blue); } .rnote-st.new { color: var(--yellow); }
+.rnote-a { margin-top: 4px; padding: 6px 10px; border-radius: 8px; background: var(--page); color: var(--ink-2); white-space: pre-wrap; }
+.btn-note, .btn-note-send { min-height: 40px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--grid); background: var(--page); color: var(--ink-1); font: inherit; font-size: 14px; cursor: pointer; }
+.btn-note { margin-top: 8px; }
+.btn-note-send { background: var(--blue); color: #fff; border-color: var(--blue); }
+.rnote-form { margin-top: 8px; }
+.rnote-form textarea { width: 100%; box-sizing: border-box; min-height: 80px; border: 1px solid var(--grid); background: var(--page); color: var(--ink-1); border-radius: 10px; padding: 10px 12px; font-size: 16px; font-family: inherit; resize: vertical; direction: rtl; }
+.rnote-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.rnote-hint { font-size: 12px; color: var(--muted); }
 .appr-fb .att a { color: var(--blue); margin-inline-end: 10px; font-size: 12.5px; }
 .appr-status { font-size: 12px; font-weight: 700; }
 .appr-status.ok { color: var(--green); } .appr-status.no { color: var(--red); }
@@ -1272,7 +1286,7 @@ tr.stats-subrow td { color: var(--ink-2); background: var(--tint); font-size: 11
   <footer>ERZA Orchestrator · ERezult · <span id="footDate"></span> · <a href="https://github.com/Erezults/ERZA_Orchestrator" rel="noopener">registry</a></footer>
 </div>
 
-<script>window.ERZA_UI_VER='8e0eca0da63e'</script>
+<script>window.ERZA_UI_VER='9c8724012bf4'</script>
 <script>window.ERZA_DEPLOY_VER='1.23.1'</script>
 <script>window.ERZA_ICONV='a966c7bc'</script>
 <script src="data.enc.js?v=6bb8f919"></script>
@@ -2335,6 +2349,35 @@ const modelSel = t => { const pin = (mrPrios[t.id] && mrPrios[t.id].pinnedModel)
   return `<select class="mdlsel" title="בחר מודל למשימה זו — ERZA לא תחליף אותו עד שהמשימה תסתיים">${MDLS.map(([v, l]) => `<option value="${v}" ${v === pin ? 'selected' : ''}>${l}</option>`).join('')}</select>${pin ? '<span class="mdl-pin" title="מודל ננעץ ידנית">📌</span>' : ''}`; };
 const lvlOf = p => !p ? '' : p.hold ? 'hold' : (p.star || p.p === 1) ? '1' : p.p === 2 ? '2' : p.p === 3 ? '3' : '';
 const LVLS = [['', '— עדיפות —'], ['1', '🔴 דחוף — בצע ראשון'], ['2', '🟡 רגיל'], ['3', '🟢 נמוך'], ['hold', '⏸ מושהה']];
+// ── Owner notes on ANY desk row (ERZA-DESK-ROW-NOTE-2612, Erez 2026-12-01) ──
+// "💬 שאלה / הוראה" appends row.notes[] {id,text,at,status:'new'} WITHOUT touching the row's status.
+// The tick (process-row-notes.mjs) turns each new note into a queued task (status taken) and copies
+// the finished task's owner-language answer into note.reply (status answered). Never deleted.
+// Mirrors scripts/lib/registry-merge.mjs mergeNotes: union by id, the further-along copy wins.
+function mergeRowNotes(a, b) {
+  const R = { new: 0, taken: 1, answered: 2 }, by = new Map();
+  for (const n of [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]) {
+    if (!n || typeof n !== 'object') continue;
+    const k = n.id != null ? String(n.id) : (n.at || '') + '|' + (n.text || '');
+    const cur = by.get(k);
+    if (!cur || (R[n.status || 'new'] ?? 0) > (R[cur.status || 'new'] ?? 0)) by.set(k, cur ? { ...cur, ...n } : n);
+  }
+  return [...by.values()].sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
+}
+function rowNotesHtml(it) {
+  const notes = Array.isArray(it.notes) ? it.notes : [];
+  const when = at => { const d = at ? new Date(at) : null; return d && !isNaN(d) ? d.toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+  const stOf = n => n.status === 'answered' ? '<span class="rnote-st ok">✓ נענה</span>'
+    : n.status === 'taken' ? '<span class="rnote-st wip">🔧 ERZA מטפלת בזה</span>'
+    : '<span class="rnote-st new">⏳ נשלח — ייקלט תוך ~5 דק׳</span>';
+  return `<div class="rnotes">${notes.map(n => `<div class="rnote"><div class="rnote-q">💬 ${esc(n.text || '')}</div>
+      <div class="rnote-meta">${when(n.at)} ${stOf(n)}</div>${n.reply ? `<div class="rnote-a">↩︎ ERZA: ${esc(n.reply)}</div>` : ''}</div>`).join('')}
+    <button type="button" class="btn-note">💬 שאלה / הוראה</button>
+    <div class="rnote-form" hidden>
+      <textarea placeholder="שאלה על השורה הזו, או הוראה לבצע משהו שלא מופיע בתשובות — בחופשיות…"></textarea>
+      <div class="rnote-bar"><button type="button" class="btn-note-send">שלח ל־ERZA</button><span class="rnote-hint">לא משנה את מצב השורה — אישור/דחייה נשארים אצלך בנפרד</span></div>
+    </div></div>`;
+}
 async function saveApprovals() {
   const put = async () => {
     const body = { message: 'החלטות אישור מהדשבורד', branch: 'main', ...(mrApprovalsSha ? { sha: mrApprovalsSha } : {}),
@@ -2358,6 +2401,8 @@ async function saveApprovals() {
       if (!f) { freshItems.push(loc); continue; }
       if (loc.status !== f.status && ['approved', 'rejected', 'decisions-made'].includes(loc.status)) { f.status = loc.status; f.decidedAt = loc.decidedAt || f.decidedAt; }
       if ((loc.feedback || []).length > (f.feedback || []).length) f.feedback = loc.feedback;
+      // owner notes ride every rebase: union by id, never dropped (ERZA-DESK-ROW-NOTE-2612)
+      if ((loc.notes || []).length) f.notes = mergeRowNotes(f.notes, loc.notes);
       // Opus-check clicks are a user decision too — without this line the routine 409-rebase
       // dropped opusCheckRequested before the retry PUT, so the click silently never landed
       // and no V-task was ever spawned (site audit 2026-08-22).
@@ -2384,6 +2429,27 @@ async function uploadFile(dir, file) {
 }
 
 function bindApprovals() {
+  // 💬 owner note on ANY row (ERZA-DESK-ROW-NOTE-2612) — status untouched, no answer required
+  document.querySelectorAll('.appr-item[data-aid] .rnotes').forEach(box => {
+    const el = box.closest('.appr-item');
+    const dups = mrApprovals.items.filter(x => x.id === el.dataset.aid);
+    const it = dups.length > 1
+      ? (el.closest('[data-mrk="appr"]') ? dups.find(x => ['pending', 'decision-pending'].includes(x.status)) : dups.find(x => !['pending', 'decision-pending'].includes(x.status))) || dups[0]
+      : dups[0];
+    if (!it) return;
+    const form = box.querySelector('.rnote-form'), ta = form.querySelector('textarea');
+    box.querySelector('.btn-note').onclick = () => { form.hidden = !form.hidden; if (!form.hidden) ta.focus(); };
+    form.querySelector('.btn-note-send').onclick = async e => {
+      const text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      e.target.disabled = true; e.target.textContent = 'שולח…';
+      // one id per typed note even across retries — a failed save must not duplicate it
+      if (!form._note || form._note.text !== text) form._note = { id: 'n' + Date.now() + Math.random().toString(36).replace(/[^a-z]/g, '').slice(0, 4), text, at: new Date().toISOString(), status: 'new' };
+      it.notes = mergeRowNotes(it.notes, [form._note]);
+      try { await saveApprovals(); ta.value = ''; mrRender(mrLastLive); }
+      catch { e.target.textContent = 'שגיאה — נסה שוב'; e.target.disabled = false; }
+    };
+  });
   // decision dropdowns: mirror every change into in-memory state + set the decision-dirty
   // flag, so the 120s auto-refresh can never silently wipe unsaved choices (audit r2).
   document.querySelectorAll('.appr-item .mr-task[data-key] select.decsel').forEach(sel => {
@@ -3611,6 +3677,7 @@ function mrRender(live) {
         <span class="t-title">${esc(d.text)}</span></div>`).join('')}
       ${arrOf(it.check).length && !(it.brief && it.brief.precheck) ? `<h5>לבדיקה נפרדת</h5><ul>${arrOf(it.check).map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
       ${closed ? '' : '<div class="appr-actions"><button class="btn-approve savedec">💾 שמור החלטות</button></div>'}
+      ${rowNotesHtml(it)}
     </div>`; };
   const apprItemHtml = it => {
     if (it.type === 'decision') return decItemHtml(it);
@@ -3787,6 +3854,7 @@ function mrRender(live) {
           <div class="files"><label class="file-add-btn">📎 הוסף קובץ / תמונה<input type="file" multiple hidden></label><span class="file-hint">אפשר לצרף כמה קבצים — צילומי מסך, מסמכים, כל דבר שעוזר להסביר (נשמר בארכיון)</span><div class="file-list"></div></div>
           <button class="btn-reject send">שלח משוב ל־ERZA</button>
         </div>`) : ''}
+        ${rowNotesHtml(it)}
       </div>`;
     };
 
@@ -4299,7 +4367,7 @@ function userBusy() {
   if (inbox && inbox.value.trim()) return true;
   const chat = document.getElementById('chatText');
   if (chat && chat.value.trim()) return true;   // don't wipe a half-typed chat message
-  for (const ta of document.querySelectorAll('.appr-form textarea')) if (ta.value.trim()) return true;
+  for (const ta of document.querySelectorAll('.appr-form textarea, .rnote-form textarea')) if (ta.value.trim()) return true;
   return false;
 }
 
