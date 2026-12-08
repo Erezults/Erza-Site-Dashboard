@@ -1286,10 +1286,10 @@ tr.stats-subrow td { color: var(--ink-2); background: var(--tint); font-size: 11
   <footer>ERZA Orchestrator · ERezult · <span id="footDate"></span> · <a href="https://github.com/Erezults/ERZA_Orchestrator" rel="noopener">registry</a></footer>
 </div>
 
-<script>window.ERZA_UI_VER='142309ad4102'</script>
+<script>window.ERZA_UI_VER='969c38a64ddf'</script>
 <script>window.ERZA_DEPLOY_VER='1.23.1'</script>
 <script>window.ERZA_ICONV='a966c7bc'</script>
-<script src="data.enc.js?v=2667f555"></script>
+<script src="data.enc.js?v=7eadc776"></script>
 <script>
 /* ---------- constants ---------- */
 const STAGES = {
@@ -1306,6 +1306,25 @@ const STAGES = {
 const CATS = { 'native-app': 'אפליקציה נייטיב', 'web-app': 'ווב', legacy: 'Legacy', tooling: 'כלי עזר', docs: 'תיעוד', config: 'קונפיגורציה', unknown: '—' };
 const MSYM = { implemented: ['✓','m-i','הוטמע'], partial: ['◐','m-p','חלקי'], absent: ['✗','m-a','לא הוטמע'], 'n/a': ['—','m-n','לא רלוונטי'] };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// ERZA-APPROVALS-SLIM-OTAREV-2612: an OTA batch row keeps only a thin line per change in approvals.json (size cap);
+// the per-change detail lives in registry/ota_batches/<row>.json (same private repo, same token) and is loaded only
+// when a change is opened. One fetch per side file per page load.
+const otaChgBody = c => `${(c.done || []).length ? `<div class="ota-chg-b"><b>מה בוצע (טכני)</b><ul>${c.done.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}${(c.check || []).length ? `<div class="ota-chg-b"><b>מה לבדוק</b><ul>${c.check.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}`;
+const otaSideCache = new Map();
+document.addEventListener('toggle', async e => {
+  const det = e.target;
+  if (!det || !det.open || !det.classList || !det.classList.contains('ota-chg')) return;
+  const box = det.querySelector('.ota-lazy');
+  if (!box || box.dataset.loaded) return;
+  box.dataset.loaded = '1';
+  try {
+    const f = box.dataset.detail;
+    if (!otaSideCache.has(f)) otaSideCache.set(f, ghJsonWithSha(f).then(r => r.json));
+    const doc = await otaSideCache.get(f);
+    const d = ((doc && doc.items) || []).find(x => x && x.id === box.dataset.key);
+    box.outerHTML = d ? (`${d.title ? `<div class="ota-chg-b">${esc(d.title)}</div>` : ''}${otaChgBody(d)}` || '<div class="ota-chg-b">אין פירוט נוסף לשינוי זה</div>') : '<div class="ota-chg-b">אין פירוט נוסף לשינוי זה</div>';
+  } catch (err) { otaSideCache.delete(box.dataset.detail); delete box.dataset.loaded; box.textContent = 'טעינת הפירוט נכשלה — פתח שוב כדי לנסות'; }
+}, true);
 // Only http(s)/mailto may reach an href: a registry URL is data, never trusted markup.
 // (Was mlSafeUrl inside the Mails tab; removing that tab on 2026-11-07 left the portfolio table
 // calling an undefined function, which blanked the whole dashboard.)
@@ -3845,7 +3864,7 @@ function mrRender(live) {
             <div class="ota-grp-h">📦 OTA <b dir="ltr">${esc(v)}</b> <span class="ota-cnt">${byOta[v].length} שינויים</span></div>
             ${byOta[v].map(c => `<details class="ota-chg">
               <summary><span class="refid">${esc(c.refId)}</span> ${esc((c.title || '').replace(/^[✅⚠️🔒📦🎨🔧🚀🖼️🧬📲🔍]+\s*/, ''))}${c.sha ? `<span class="ota-sha" dir="ltr" title="commit — לשחזור/רול-בק של שינוי זה">· ${esc(String(c.sha).slice(0, 7))}</span>` : ''}</summary>
-              ${(c.done || []).length ? `<div class="ota-chg-b"><b>מה בוצע (טכני)</b><ul>${c.done.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
+              ${(c.done || []).length ? otaChgBody(c) : it.detail ? `<div class="ota-chg-b ota-lazy" data-detail="${esc(it.detail)}" data-key="${esc(`${c.sourceId || c.refId}@${c.at || ''}`)}">טוען פירוט…</div>` : ''}
             </details>`).join('')}
           </div>`).join('')}`;
         })() : `<div class="wr-done"><h5>מה בוצע</h5><ul>${dedup(it.done).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>
