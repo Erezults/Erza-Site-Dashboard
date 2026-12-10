@@ -1286,10 +1286,10 @@ tr.stats-subrow td { color: var(--ink-2); background: var(--tint); font-size: 11
   <footer>ERZA Orchestrator · ERezult · <span id="footDate"></span> · <a href="https://github.com/Erezults/ERZA_Orchestrator" rel="noopener">registry</a></footer>
 </div>
 
-<script>window.ERZA_UI_VER='969c38a64ddf'</script>
+<script>window.ERZA_UI_VER='2787f3e7cba2'</script>
 <script>window.ERZA_DEPLOY_VER='1.23.1'</script>
 <script>window.ERZA_ICONV='a966c7bc'</script>
-<script src="data.enc.js?v=d308a55e"></script>
+<script src="data.enc.js?v=c6f0f23e"></script>
 <script>
 /* ---------- constants ---------- */
 const STAGES = {
@@ -3768,7 +3768,7 @@ function mrRender(live) {
       const cls = tf ? `🧪 גרסה${rt} עדיין רק ב-TestFlight — חלים כללי dev` : `🏪 גרסה${rt} בחנות או בדרך אליה — חלים כללי prod`;
       const why = !tf && it.runtimeClassReason ? ` <span class="mr-run" dir="ltr" style="display:inline">(${esc(it.runtimeClassReason)})</span>` : '';
       const holds = [[it.appleReviewHoldAt, 'בבדיקת אפל'], [it.reviewHold, it.reviewHold], [it.runtimeClassExecHold, it.runtimeClassExecHold],
-        [it.devRulesHold, it.devRulesHold], [it.polishHold, it.polishHold], [it.bumpHold, it.bumpHold]].filter(([on]) => on).map(([, t]) => t);
+        [it.devRulesHold, it.devRulesHold], [it.polishHold, it.polishHold], [it.edgeDriftHold, it.edgeDriftHold], [it.bumpHold, it.bumpHold]].filter(([on]) => on).map(([, t]) => t);
       const hold = holds.length ? `<div style="margin-top:3px">⏸️ מוחזק כרגע: <span dir="ltr">${esc(holds.join(' · ').slice(0, 400))}</span></div>` : '';
       return `<div class="mdl prod-class" style="--bc:${tf ? 'var(--blue)' : 'var(--yellow)'};margin:6px 0;display:block" title="${esc(it.runtimeClassEvidence || '')}">${cls}${why}${hold}</div>`;
     })() : '';
